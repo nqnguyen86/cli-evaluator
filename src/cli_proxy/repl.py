@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-import sys
 from typing import Callable, TextIO
+
+from rich.console import Console
+from rich.markdown import Markdown
 
 from .provider import Provider, ProviderTurnResult
 
@@ -14,10 +16,6 @@ def _default_runner(cmd: list[str]):
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
-def _default_reader(prompt: str) -> str:
-    return input(prompt)
-
-
 def run_repl(
     *,
     provider: Provider,
@@ -27,8 +25,7 @@ def run_repl(
     out: TextIO | None = None,
 ) -> None:
     runner = run_subprocess or _default_runner
-    reader = read_input or _default_reader
-    sink = out or sys.stdout
+    console = Console(file=out, highlight=False)
 
     session_id = initial_session_id
     session_id_printed = False
@@ -36,25 +33,28 @@ def run_repl(
 
     while True:
         try:
-            user_input = reader("> ")
+            if read_input is not None:
+                user_input = read_input("> ")
+            else:
+                user_input = console.input("[bold cyan]> [/bold cyan]")
         except EOFError:
-            print("Session ended.", file=sink)
+            console.print("[dim]Session ended.[/dim]")
             return
 
         stripped = user_input.strip()
         if not stripped:
             continue
         if stripped.lower() in _EXIT_WORDS:
-            print("Session ended.", file=sink)
+            console.print("[dim]Session ended.[/dim]")
             return
 
         cmd = provider.build_command(stripped, session_id)
         result = runner(cmd)
 
         if result.returncode != 0:
-            print(
-                f"[error] {provider.name} exited {result.returncode}: {result.stderr}",
-                file=sink,
+            console.print(
+                f"[bold red]\\[error][/bold red] {provider.name} exited "
+                f"{result.returncode}: {result.stderr}"
             )
             if turn == 0 and session_id is None:
                 return
@@ -63,19 +63,19 @@ def run_repl(
         try:
             parsed: ProviderTurnResult = provider.parse_output(result.stdout)
         except Exception as e:
-            print(f"[error] could not parse output: {e}", file=sink)
-            print(result.stdout, file=sink)
+            console.print(f"[bold red]\\[error][/bold red] could not parse output: {e}")
+            console.print(result.stdout)
             if turn == 0 and session_id is None:
                 return
             continue
 
         session_id = parsed.session_id
         if not session_id_printed:
-            print(
-                f"Session: {session_id} (use --resume {session_id} to continue later)",
-                file=sink,
+            console.print(
+                f"[dim]Session:[/dim] [cyan]{session_id}[/cyan] "
+                f"[dim](use --resume {session_id} to continue later)[/dim]"
             )
             session_id_printed = True
 
-        print(parsed.response_text, file=sink)
+        console.print(Markdown(parsed.response_text))
         turn += 1

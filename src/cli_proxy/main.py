@@ -5,6 +5,8 @@ import logging
 import os
 import sys
 
+from rich.console import Console
+
 from .claude_provider import ClaudeProvider
 from .repl import run_repl
 
@@ -34,7 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv if argv is not None else sys.argv[1:])
 
     provider = ClaudeProvider()
-    print(f"[proxy] Started. Provider={provider.name}.")
+    console = Console()
+    console.print(
+        f"[bold]\\[proxy][/bold] Started. Provider=[cyan]{provider.name}[/cyan]. "
+        "Type [dim]exit[/dim] or [dim]quit[/dim] to stop."
+    )
 
     run_repl(
         provider=provider,
