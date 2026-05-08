@@ -1,12 +1,36 @@
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
-.pytest_cache/
-.venv/
-venv/
-.env
 *.egg-info/
-dist/
 build/
+dist/
+
+# Test / coverage
+.pytest_cache/
 .coverage
 htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Secrets / env
+.env
+.env.local
+
+# Editor / IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local Claude Code workspace settings (per-user, don't commit)
+.claude/
