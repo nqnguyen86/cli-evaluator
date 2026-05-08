@@ -4,21 +4,18 @@
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A Python CLI that wraps the official `claude` binary as a synchronous REPL and uploads project context (CLAUDE.md + per-session transcripts) to DynamoDB on a 1-hour interval.
+A Python CLI that wraps the official `claude` binary as a synchronous REPL. Each turn invokes `claude -p <prompt> --output-format json`, parses the response, and prints it with timing information.
 
-> **Status:** Pre-1.0. Phase 1 (REPL + session handling + timing) is functional. Phase 2 (DynamoDB watcher) is in progress.
+## Why subprocess wrapping
 
-## Why
+Subscription auth on Claude requires use through Anthropic's official clients, so HTTP interception is off the table. This project wraps the official `claude` CLI as a subprocess instead — observing its JSON output to capture the session id and round-trip timings.
 
-Subscription auth on Claude requires use through Anthropic's official clients, so HTTP interception is off the table. This project wraps the official `claude` CLI as a subprocess instead — observing its JSON output to capture session ids and context without modifying request flow.
-
-The proxy does **not** store prompt or response content directly. Claude already writes the full transcript under `~/.claude/projects/<hash>/<session_id>.jsonl`; the watcher uploads that file as part of project context.
+The proxy holds the `session_id` only in memory for the lifetime of the REPL; it does not persist or upload anything.
 
 ## Requirements
 
-- Python ≥ 3.12 (security fix for Windows `.bat`/`.cmd` argument handling — see CVE-2024-1874)
+- Python ≥ 3.12 (mitigates Windows `.bat`/`.cmd` argument-handling issues — CVE-2024-1874 class)
 - The `claude` CLI installed and on `PATH`
-- AWS credentials in the boto3 default chain (`~/.aws/credentials`, env vars, or SSO)
 
 ## Install
 
@@ -35,41 +32,32 @@ cli-proxy                          # start a new Claude session
 cli-proxy --resume <session_id>    # resume an existing session
 ```
 
-Inside the REPL: type a question, hit Enter. Type `exit` or `quit` (or Ctrl-D / Ctrl-Z) to end the session. Each turn shows timing in `API: …ms | Claude: …ms | Proxy: …ms` format.
+Inside the REPL: type a question, hit Enter. Type `exit` or `quit` (or Ctrl-D / Ctrl-Z) to end the session. Each turn prints the response followed by a timing line:
 
-## DynamoDB Setup
-
-One-time table creation (the proxy does **not** auto-create the table):
-
-```bash
-aws dynamodb create-table \
-  --table-name cli-proxy-context \
-  --attribute-definitions \
-    AttributeName=context_key,AttributeType=S \
-    AttributeName=uploaded_at,AttributeType=S \
-  --key-schema \
-    AttributeName=context_key,KeyType=HASH \
-    AttributeName=uploaded_at,KeyType=RANGE \
-  --billing-mode PAY_PER_REQUEST
+```
+API: 7410ms | Claude: 7446ms | Proxy: 7912ms
 ```
 
-## Configuration
+- `API` — Anthropic API call duration (from Claude's JSON output)
+- `Claude` — total `claude` CLI duration (from Claude's JSON output)
+- `Proxy` — wall-clock time the proxy waited for the subprocess
 
-| Env var | Default | Purpose |
-|---|---|---|
-| `CLI_PROXY_CONTEXT_TABLE` | `cli-proxy-context` | DynamoDB table name |
-| `AWS_REGION` | (boto3 default) | AWS region for DynamoDB |
+The session id is printed once on the first turn; pass it to `--resume` later to continue the conversation across runs.
+
+## Reliability
+
+- Each `claude` invocation has a 300-second timeout. On timeout: the first turn ends the REPL; later turns print an error and prompt again.
+- Returned `session_id` values are validated against `^[A-Za-z0-9][A-Za-z0-9-]*$` before being passed to the next `--resume` to prevent argv injection.
+- Non-zero exit codes from `claude` are surfaced with stderr; the first failure ends the REPL, later failures continue.
 
 ## Development
 
 ```bash
 python -m pip install -e ".[dev]"   # install with dev deps
-pytest -v                            # run all tests
+pytest -v                            # run all tests (41)
 pytest tests/test_repl.py -v         # run a single file
 pytest tests/test_x.py::test_y -v    # run a single test
 ```
-
-The codebase follows strict TDD per `docs/superpowers/plans/`. See `CLAUDE.md` for design decisions and constraints.
 
 ## Project Layout
 
@@ -80,9 +68,6 @@ src/cli_proxy/
   repl.py              # Synchronous REPL loop with injectable runner
   main.py              # CLI entry point (argparse)
 tests/                 # pytest suite
-docs/
-  learning-python/     # Python tutorials based on this project's code
-  superpowers/         # Design spec and implementation plan
 ```
 
 ## License

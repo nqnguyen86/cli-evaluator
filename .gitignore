@@ -34,3 +34,5 @@ Thumbs.db
 
 # Local Claude Code workspace settings (per-user, don't commit)
 .claude/
+
+/docs/
