@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import logging
 import os
 import sys
 
@@ -25,14 +24,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def _resolve_table_name() -> str:
+    # Wired up in Phase 2 when the ContextWriter / DynamoDB path lands.
     return os.environ.get("CLI_PROXY_CONTEXT_TABLE", "cli-proxy-context")
 
 
 def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="[%(name)s] %(levelname)s: %(message)s",
-    )
+    """CLI entry point: parse args, announce startup, run the REPL."""
     args = _parse_args(argv if argv is not None else sys.argv[1:])
 
     provider = ClaudeProvider()
